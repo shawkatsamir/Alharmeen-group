@@ -304,6 +304,7 @@ Full-page create and edit at `/admin/products/new` and `/admin/products/[id]/edi
 - **`price` is the *effective* price; `old_price` is the pre-offer price.** All offer maths lives in `lib/pricing.ts` (`normalizeOfferPricing` / `toOfferFormValues`), which also owns `is_special_offer` — `getOffers()` selects on that flag alone, so it must move with `old_price`.
 - `contentBlockSchema` is asserted assignable to the storefront's `ContentBlock` union via `CONTENT_BLOCKS_MATCH_RENDERER`. If the editor and `content-blocks.ts` drift, **`npm run typecheck` fails** instead of blocks silently vanishing at render time.
 - Column traps encoded in `toProductRow`: `fts` is GENERATED (never send it), `buying_price` is checked `> 0` (empty → `null`, never `0`), `content_blocks` must be `null` not `[]`, `features` is `text[]`, `video_urls` is an object keyed `unboxing|features|troubleshooting`.
+- **`buying_price` is the shop's cost and never reaches a browser** (fixed 2026-12-28; it was readable by anyone through the API and printed in every product page). Storefront and customer reads name `PUBLIC_PRODUCT_COLUMNS` (`features/products/lib/public-product.ts`), **never `*` or an embedded `products(*)`**, and pass rows through `toPublicProduct`. Migrations `20261205090000` (`anon`) and `20261228090000` (`authenticated`) revoke table-wide SELECT and grant every other column back, so once applied, a `select *` by either role fails with "permission denied". The admin edit form reads the cost through the service role after `requireAdmin()` (`readCostPrice` in `features/admin/products/data.ts`) and **throws rather than loading without it** (saving would erase the cost), so it needs `SUPABASE_SERVICE_ROLE_KEY`. A new column the storefront or admin needs goes into `PUBLIC_PRODUCT_COLUMNS` **and** both grants in the same commit (`public-product.test.ts` checks they agree). Storefront code types rows as `Product` (no cost); the admin form uses `AdminProduct`.
 - **Specification keys are suggested per category** (`actions/spec-suggestions.ts`), not free text. `groupSpecifications()` matches keys by exact string, so one `السعه` instead of `السعة` drops the row out of its group and out of the buy-box chips, and makes two products incomparable.
 - **Delete is a soft delete** (`is_active = false`) — `order_items.product_id` references `products`, so a hard delete would orphan order history. Archived products get their own tab.
 - **Images upload browser-direct to Storage** (`lib/storage.ts`), because Server Actions cap the request body below a typical product photo. `product_images.storage_path` is now populated so deletes remove the file too.
@@ -457,6 +458,16 @@ Items 1–5 of this list were closed by the 2026-08-25 phase-2 work (group panel
 - **No real-device testing.** Verification was Chromium with touch emulation,
   which proves layout, hit areas and gesture wiring, not iOS Safari scrolling,
   keyboard behaviour or font rendering.
+
+### Security: the cost-price lock must be applied in order (2026-12-28)
+
+The code side ships first; the two migrations follow it, one at a time:
+
+1. Deploy the code that names `PUBLIC_PRODUCT_COLUMNS` everywhere. The code before it uses `select *`, which the migrations make fail, so applying them early turns every product page into a 404.
+2. Apply `20261205090000_lock_product_cost_price.sql` (`anon`), then check `has_column_privilege('anon', 'public.products', 'buying_price', 'select')` is false and the storefront still renders.
+3. Apply `20261228090000_lock_product_cost_price_authenticated.sql`, then save a product in the admin (edit form loads its cost, save succeeds) and check wishlist and checkout as a customer. Rollback is in the file's header.
+
+`SUPABASE_SERVICE_ROLE_KEY` is set in Vercel for Production only; add it to Preview, or admin edit pages on preview deployments throw. Cost prices were publicly readable from launch until the lock is applied; that is business data, nothing to rotate. Remove this item once both migrations are applied.
 
 ### Catalogue data
 

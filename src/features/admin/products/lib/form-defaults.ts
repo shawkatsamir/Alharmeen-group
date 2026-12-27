@@ -1,5 +1,5 @@
 import { parseContentBlocks } from "@/features/products/lib/content-blocks";
-import type { Product } from "@/features/products/types";
+import type { AdminProduct } from "@/features/products/types";
 
 import type { ContentBlockInput, ProductFormValues } from "../schema";
 import { toDateTimeLocal } from "./datetime";
@@ -50,7 +50,7 @@ export function emptyProductFormValues(): ProductFormValues {
   };
 }
 
-export function toProductFormValues(product: Product): ProductFormValues {
+export function toProductFormValues(product: AdminProduct): ProductFormValues {
   const offer = toOfferFormValues({
     price: product.price,
     old_price: product.old_price,

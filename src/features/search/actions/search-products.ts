@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { collapseToRepresentatives } from "@/features/products/lib/variant-group";
+import { toPublicProducts } from "@/features/products/lib/public-product";
 import type { Database } from "@/shared/types/database.types";
 
 /**
@@ -51,5 +52,8 @@ export async function searchProducts(query: string) {
    * `data` is narrowed above rather than defaulted with `?? []`, so the empty
    * case does not widen the array type.
    */
-  return collapseToRepresentatives<SearchProductRow>(data).slice(0, RESULT_LIMIT);
+  // The rows go to the browser: never ship the cost price (public-product.ts).
+  return toPublicProducts(
+    collapseToRepresentatives<SearchProductRow>(data).slice(0, RESULT_LIMIT),
+  );
 }

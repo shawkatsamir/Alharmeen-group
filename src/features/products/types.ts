@@ -26,12 +26,23 @@ export type CategoryWithParent = Category & {
  *
  * The relations stay optional because a few queries omit them.
  */
-export type Product = Tables["products"]["Row"] & {
+type ProductRelations = {
   category?: CategoryWithParent | null;
   brand?: Brand | null;
   images?: ProductImage[] | null;
   group?: ProductGroup | null;
 };
+
+/**
+ * A product as the storefront sees it. `buying_price` (the shop's cost) and
+ * `fts` are not part of it: storefront reads select `PUBLIC_PRODUCT_COLUMNS`,
+ * and `anon` cannot read the cost column at all (migration 20261205090000).
+ */
+export type Product = Omit<Tables["products"]["Row"], "buying_price" | "fts"> &
+  ProductRelations;
+
+/** The full row, for the admin only (product form, cost price). */
+export type AdminProduct = Tables["products"]["Row"] & ProductRelations;
 
 /**
  * The lean shape `getVariantSiblings` returns — enough to render a swatch, its

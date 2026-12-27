@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Product } from "@/features/products/types";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdmin } from "@/features/admin/lib/require-admin";
+import { PUBLIC_PRODUCT_COLUMNS } from "@/features/products/lib/public-product";
+import type { AdminProduct } from "@/features/products/types";
 
 /**
  * Server-component reads for the product form pages.
@@ -9,7 +12,40 @@ import type { Product } from "@/features/products/types";
  * already run on the server, so there is no reason to pay for an action round
  * trip. They use the cookie-bound client so the admin RLS SELECT policy applies
  * and archived (`is_active = false`) products remain visible.
+ *
+ * The one exception is the cost price: no logged-in role can read
+ * `buying_price` (migrations 20261205090000 and 20261228090000), so it is read
+ * through the service role, after the admin check.
  */
+
+/**
+ * The product's cost price, read with the service role.
+ *
+ * Throws rather than returning null: the edit form writes `buying_price` back
+ * on save, so a form that loaded without the cost would erase it. A visible
+ * error is the safe failure.
+ */
+async function readCostPrice(productId: string): Promise<number | null> {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error(
+      "SUPABASE_SERVICE_ROLE_KEY is not set: the cost price cannot be read, so the product form is not shown (saving it would erase the cost).",
+    );
+  }
+
+  const { data, error } = await createAdminClient()
+    .from("products")
+    .select("buying_price")
+    .eq("id", productId)
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      `Could not read the cost price of product ${productId}: ${error?.message ?? "no row"}`,
+    );
+  }
+
+  return data.buying_price;
+}
 
 export interface CategoryOption {
   id: string;
@@ -75,15 +111,16 @@ export async function getBrandOptions(): Promise<BrandOption[]> {
 /** Load a product with its images for the edit form. */
 export async function getProductForEdit(
   productId: string,
-): Promise<Product | null> {
-  const supabase = await createClient();
+): Promise<AdminProduct | null> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return null;
 
-  const { data, error } = await supabase
+  const { data, error } = await guard.supabase
     .from("products")
     // The group is embedded because `toProductFormValues` orders the axis rows
     // by `group.axes` — without it, the colour field would render in jsonb key
     // order and a newly added axis would show no row to fill in.
-    .select("*, images:product_images(*), group:product_groups(*)")
+    .select(`${PUBLIC_PRODUCT_COLUMNS}, images:product_images(*), group:product_groups(*)`)
     .eq("id", productId)
     .single();
 
@@ -92,7 +129,10 @@ export async function getProductForEdit(
     return null;
   }
 
-  const product = data as unknown as Product;
+  const product = {
+    ...(data as unknown as AdminProduct),
+    buying_price: await readCostPrice(productId),
+  };
 
   // The gallery and the image manager both assume display order.
   product.images = [...(product.images ?? [])].sort(

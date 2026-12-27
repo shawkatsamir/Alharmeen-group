@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import type { Brand, Category, Product } from "@/features/products/types";
+import { PUBLIC_PRODUCT_COLUMNS } from "@/features/products/lib/public-product";
 
 export type { Product };
 
@@ -11,7 +12,7 @@ export async function getProducts(options?: {
 }): Promise<Product[]> {
   const supabase = createClient();
   let query = supabase.from("products").select(`
-      *,
+      ${PUBLIC_PRODUCT_COLUMNS},
       brand:brands(*),
       category:categories(*),
       images:product_images(*)
@@ -43,7 +44,7 @@ export async function getProducts(options?: {
     return [];
   }
 
-  return data as Product[];
+  return data as unknown as Product[];
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
@@ -52,7 +53,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     .from("products")
     .select(
       `
-      *,
+      ${PUBLIC_PRODUCT_COLUMNS},
       brand:brands(*),
       category:categories(*),
       images:product_images(*)
@@ -66,7 +67,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     return null;
   }
 
-  return data as Product;
+  return data as unknown as Product;
 }
 
 export async function getBrands(): Promise<Brand[]> {
