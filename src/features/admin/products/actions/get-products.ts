@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { PUBLIC_PRODUCT_COLUMNS } from "@/features/products/lib/public-product";
 
 export type AdminProductStatus =
   | "all"
@@ -48,13 +49,11 @@ export async function getAdminProducts(options?: {
 
   let query = supabase
     .from("products")
-    .select(
-      `
-            *,
-            images:product_images(*)
-        `,
-      { count: "exact" },
-    )
+    // Named columns, not `*`: no logged-in role may read `buying_price`
+    // (migration 20261228090000), and this list never shows the cost.
+    .select(`${PUBLIC_PRODUCT_COLUMNS}, images:product_images(*)`, {
+      count: "exact",
+    })
     .order("created_at", { ascending: false });
 
   // Search by SKU

@@ -2,6 +2,10 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import {
+  PUBLIC_PRODUCT_COLUMNS,
+  toPublicProducts,
+} from "@/features/products/lib/public-product";
 
 export async function toggleWishlist(productId: string) {
   const supabase = await createClient();
@@ -68,10 +72,14 @@ export async function getWishlistProducts() {
   const { data } = await supabase
     .from("wishlists")
     .select(
-      "*, products(*, brand:brands(*), category:categories(*), images:product_images(*))",
+      // Named product columns, not `*`: a signed-in customer cannot read
+      // `buying_price`, so `products(*)` would fail outright.
+      `*, products(${PUBLIC_PRODUCT_COLUMNS}, brand:brands(*), category:categories(*), images:product_images(*))`,
     )
     .eq("user_id", user.id);
 
+  // Rows go to the browser; never ship the cost price (see public-product.ts).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return data?.map((item: any) => item.products) || [];
+  const products = (data ?? []).map((item: any) => item.products).filter(Boolean);
+  return toPublicProducts(products);
 }

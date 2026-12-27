@@ -1,6 +1,11 @@
 import { cache } from "react";
 import { createStaticClient } from "@/lib/supabase/server";
 import type { Brand, Product, VariantSibling } from "@/features/products/types";
+import {
+  PUBLIC_PRODUCT_COLUMNS,
+  toPublicProduct,
+  toPublicProducts,
+} from "@/features/products/lib/public-product";
 
 export type { Product };
 
@@ -13,7 +18,7 @@ export type { Product };
  * miss one. Every fetcher now uses the constant.
  */
 const PRODUCT_SELECT = `
-      *,
+      ${PUBLIC_PRODUCT_COLUMNS},
       brand:brands(*),
       category:categories(*),
       images:product_images(*),
@@ -29,7 +34,7 @@ const PRODUCT_SELECT = `
  * prerendered every product page as a 404 the last time it was got wrong.
  */
 const PRODUCT_DETAIL_SELECT = `
-      *,
+      ${PUBLIC_PRODUCT_COLUMNS},
       brand:brands(*),
       category:categories(*, parent:parent_id(*)),
       images:product_images(*),
@@ -87,7 +92,7 @@ export async function getProducts(options?: {
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 /**
@@ -116,7 +121,7 @@ export const getProductBySlug = cache(async function getProductBySlug(
     return null;
   }
 
-  return data as Product;
+  return toPublicProduct(data as unknown as Product);
 });
 
 /**
@@ -167,7 +172,7 @@ export async function getProductsByCategory(
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 export async function getProductsByBrand(brandId: string): Promise<Product[]> {
@@ -183,7 +188,7 @@ export async function getProductsByBrand(brandId: string): Promise<Product[]> {
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 export async function getFeaturedProducts(
@@ -230,7 +235,7 @@ export async function getBestSellerProducts(
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 export async function getOffers(
@@ -267,7 +272,7 @@ export async function getOffers(
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 export async function getBrands(): Promise<Brand[]> {
@@ -344,7 +349,7 @@ export async function getRelatedProducts(
   const notASibling = (candidate: Product) =>
     !product.group_id || candidate.group_id !== product.group_id;
 
-  const related = ((data ?? []) as Product[]).filter(notASibling).slice(0, limit);
+  const related = toPublicProducts(data as unknown as Product[] | null).filter(notASibling).slice(0, limit);
   if (related.length >= 4 || !product.brand_id) return related;
 
   // Top up from the same brand, skipping anything already included.
@@ -363,7 +368,7 @@ export async function getRelatedProducts(
     return related;
   }
 
-  const topUp = ((brandData ?? []) as Product[])
+  const topUp = toPublicProducts(brandData as unknown as Product[] | null)
     .filter(notASibling)
     .slice(0, limit - related.length);
 
@@ -405,7 +410,7 @@ export async function getProductsBySubcategory(
     return [];
   }
 
-  return data as Product[];
+  return toPublicProducts(data as unknown as Product[]);
 }
 
 export type FilterOptions = {
@@ -472,7 +477,7 @@ export async function getProductsWithFilters(
     };
   }
 
-  const products = data as Product[];
+  const products = toPublicProducts(data as unknown as Product[]);
 
   // Extract filter options from products
   const brandMap = new Map<
