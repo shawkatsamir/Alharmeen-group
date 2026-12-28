@@ -175,7 +175,9 @@ function OptionLink({
 
   const className = [
     "flex flex-col items-center gap-1 rounded-lg border p-1.5 transition",
-    "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
+    // Offset ring: the selected tile already wears ring-1 in primary, so a
+    // flush focus ring on it was invisible.
+    "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none",
     isActive ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/50",
     inStock ? "" : "text-muted-foreground",
     !isExact ? "border-dashed" : "",
@@ -199,7 +201,7 @@ function OptionLink({
        */}
       {isColor && (image || hex) && (
         <span
-          className={`relative block h-14 w-full overflow-hidden rounded bg-surface-sunken ${inStock ? "" : "opacity-55"}`}
+          className="relative block h-14 w-full overflow-hidden rounded bg-surface-sunken"
         >
           {image ? (
             <Img src={image} alt="" fill sizes="80px" className="object-contain p-0.5" />
@@ -217,11 +219,12 @@ function OptionLink({
         {value}
       </span>
 
-      {note && (
-        <span className="w-full truncate text-center text-[11px] leading-none text-muted-foreground">
-          {note}
-        </span>
-      )}
+      {/* Price on the tile, not only in the aria-label: which finish costs
+          what is half of the choice. A note replaces it when the option is
+          unavailable or links to a different combination. */}
+      <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground tabular-nums">
+        {note ?? formatCurrency(target.price)}
+      </span>
     </Link>
   );
 }
@@ -265,7 +268,9 @@ function WholeVariantRow({
                 title={label}
                 className={[
                   "flex w-20 flex-col items-center gap-1 rounded-lg border p-1.5 transition",
-                  "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
+                  // Offset ring: the selected tile already wears ring-1 in primary, so a
+    // flush focus ring on it was invisible.
+    "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none",
                   isActive
                     ? "border-primary ring-1 ring-primary"
                     : "border-border hover:border-primary/50",
@@ -274,7 +279,7 @@ function WholeVariantRow({
               >
                 {image && (
                   <span
-                    className={`relative block h-14 w-full overflow-hidden rounded bg-surface-sunken ${inStock ? "" : "opacity-55"}`}
+                    className="relative block h-14 w-full overflow-hidden rounded bg-surface-sunken"
                   >
                     <Img
                       src={image}
@@ -288,9 +293,9 @@ function WholeVariantRow({
                 <span className="w-full truncate text-center text-xs leading-tight">
                   {label}
                 </span>
-                {!inStock && (
-                  <span className="text-[11px] leading-none text-muted-foreground">غير متوفر</span>
-                )}
+                <span className="w-full truncate text-center text-[11px] leading-tight text-muted-foreground tabular-nums">
+                  {inStock ? formatCurrency(member.price) : "غير متوفر"}
+                </span>
               </Link>
             </li>
           );

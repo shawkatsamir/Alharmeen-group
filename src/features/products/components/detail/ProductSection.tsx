@@ -17,10 +17,12 @@ export function ProductSection({ id, title, children }: ProductSectionProps) {
   return (
     <section
       id={id}
-      // Clears both the sticky header and the anchor rail on jump.
-      className="scroll-mt-[calc(var(--header-h)+4rem)] rounded-xl border border-border bg-surface-raised p-6 lg:p-8"
+      // Clears the sticky header on an in-page jump.
+      className="scroll-mt-[calc(var(--header-h)+1rem)] rounded-xl border border-border bg-surface-raised p-6 lg:p-8"
     >
-      <h2 className="mb-6 border-r-4 border-primary pr-3 text-xl font-bold">
+      {/* DESIGN.md "inline-start rule": 3px Dealer Blue on the reading side
+          of a plain-text heading, never a box. */}
+      <h2 className="mb-6 border-s-[3px] border-primary ps-3 text-xl font-bold">
         {title}
       </h2>
       {children}

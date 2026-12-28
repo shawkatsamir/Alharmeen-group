@@ -116,12 +116,16 @@ acyclic.
 
 ## Database migrations
 
-Schema changes live in `supabase/migrations/` and are applied to the hosted
-project (there is no local Supabase stack configured).
+Schema changes live in `supabase/migrations/` as forward-only SQL files and are
+applied to the hosted project (there is no local Supabase stack, and the CLI is
+not linked).
 
-```bash
-npx supabase db push                 # apply pending migrations
-```
+> **Do not run `npx supabase db push`.** Migrations have been applied through
+> the Supabase MCP `apply_migration` tool, which stamps its own version number,
+> so the remote history does not match the local filenames. `db push` would see
+> every local file as unapplied and try to re-run all of them. Apply each new
+> migration with `apply_migration` and commit the `.sql` file to
+> `supabase/migrations/` as the record.
 
 Regenerate the committed types after any schema change:
 

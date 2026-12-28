@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Img } from "@/shared/components/ui/Image";
 import { Button } from "@/shared/components/ui/Button";
+import {
+  Dialog,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+} from "@/shared/components/ui/Dialog";
 import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
 import type { ProductImage } from "../../types";
 
@@ -40,22 +47,12 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
     [count],
   );
 
-  // Arrow keys drive the lightbox; Escape closes it.
-  useEffect(() => {
-    if (!zoomed) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setZoomed(false);
-      // RTL: ArrowLeft advances, ArrowRight goes back.
-      if (e.key === "ArrowLeft") step(1);
-      if (e.key === "ArrowRight") step(-1);
-    };
-    window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [zoomed, step]);
+  // RTL: ArrowLeft advances, ArrowRight goes back. Escape, the focus trap,
+  // scroll lock and returning focus to the zoom button come from Radix.
+  const onLightboxKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft") step(1);
+    if (e.key === "ArrowRight") step(-1);
+  };
 
   if (count === 0) {
     return (
@@ -67,7 +64,9 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
 
   return (
     <div className="space-y-3">
-      <div className="group/gallery relative aspect-square overflow-hidden rounded-xl border border-border bg-white">
+      {/* 4:3 on phones so the title and price are not pushed a full screen
+          down by a white square; square from lg, beside the buy box. */}
+      <div className="group/gallery relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-white lg:aspect-square">
         <Img
           src={active.image_url}
           alt={active.alt_text_ar || productName}
@@ -77,12 +76,23 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
           className="object-contain p-6"
         />
 
+        {/* Tapping the photo opens it, as shoppers expect. Hidden from the tab
+            order and screen readers: the labelled zoom button below is the
+            accessible way in, so the action is not announced twice. */}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setZoomed(true)}
+          className="absolute inset-0 cursor-zoom-in"
+        />
+
         <Button
           size="icon"
           variant="secondary"
           onClick={() => setZoomed(true)}
           aria-label="تكبير الصورة"
-          className="absolute bottom-3 left-3 rounded-full opacity-0 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
+          className="absolute bottom-3 end-3 rounded-full opacity-0 max-lg:size-11 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
         >
           <ZoomIn className="h-4 w-4" />
         </Button>
@@ -94,7 +104,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               variant="secondary"
               onClick={() => step(-1)}
               aria-label="الصورة السابقة"
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full opacity-0 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
+              className="absolute top-1/2 start-3 -translate-y-1/2 rounded-full opacity-0 max-lg:size-11 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -103,7 +113,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               variant="secondary"
               onClick={() => step(1)}
               aria-label="الصورة التالية"
-              className="absolute top-1/2 left-3 -translate-y-1/2 rounded-full opacity-0 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
+              className="absolute top-1/2 end-3 -translate-y-1/2 rounded-full opacity-0 max-lg:size-11 shadow-sm transition-opacity group-hover/gallery:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -139,70 +149,78 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
         </div>
       )}
 
-      {zoomed && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="معرض صور المنتج"
-          className="fixed inset-0 z-100 flex items-center justify-center bg-black/90 p-4"
-          onClick={() => setZoomed(false)}
-        >
-          <Button
-            size="icon"
-            variant="secondary"
+      <Dialog open={zoomed} onOpenChange={setZoomed}>
+        <DialogPortal>
+          <DialogOverlay className="z-100 bg-black/90" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            onKeyDown={onLightboxKey}
+            className="fixed inset-0 z-100 flex items-center justify-center p-4 outline-none"
             onClick={() => setZoomed(false)}
-            aria-label="إغلاق"
-            className="absolute top-4 left-4 rounded-full"
           >
-            <X className="h-5 w-5" />
-          </Button>
+            <DialogTitle className="sr-only">معرض صور {productName}</DialogTitle>
 
-          <div
-            className="relative h-full max-h-[85vh] w-full max-w-4xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Img
-              src={active.image_url}
-              alt={active.alt_text_ar || productName}
-              fill
-              sizes="100vw"
-              className="object-contain"
-            />
-          </div>
-
-          {count > 1 && (
-            <>
+            <DialogPrimitive.Close asChild>
               <Button
                 size="icon"
                 variant="secondary"
-                aria-label="الصورة السابقة"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(-1);
-                }}
-                className="absolute top-1/2 right-4 -translate-y-1/2 rounded-full"
+                aria-label="إغلاق"
+                className="absolute top-4 end-4 size-11 rounded-full"
               >
-                <ChevronRight className="h-5 w-5" />
+                <X className="size-5" />
               </Button>
-              <Button
-                size="icon"
-                variant="secondary"
-                aria-label="الصورة التالية"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(1);
-                }}
-                className="absolute top-1/2 left-4 -translate-y-1/2 rounded-full"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
-              <span className="absolute bottom-6 rounded-full bg-white/15 px-3 py-1 text-sm text-white tabular-nums">
-                {index + 1} / {count}
-              </span>
-            </>
-          )}
-        </div>
-      )}
+            </DialogPrimitive.Close>
+
+            <div
+              className="relative h-full max-h-[85vh] w-full max-w-4xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Img
+                src={active.image_url}
+                alt={active.alt_text_ar || productName}
+                fill
+                sizes="100vw"
+                className="object-contain"
+              />
+            </div>
+
+            {count > 1 && (
+              <>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  aria-label="الصورة السابقة"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    step(-1);
+                  }}
+                  className="absolute top-1/2 start-4 size-11 -translate-y-1/2 rounded-full"
+                >
+                  <ChevronRight className="size-5" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  aria-label="الصورة التالية"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    step(1);
+                  }}
+                  className="absolute top-1/2 end-4 size-11 -translate-y-1/2 rounded-full"
+                >
+                  <ChevronLeft className="size-5" />
+                </Button>
+                <span
+                  aria-live="polite"
+                  className="absolute bottom-6 rounded-full bg-white/15 px-3 py-1 text-sm text-white tabular-nums"
+                >
+                  {index + 1} / {count}
+                </span>
+              </>
+            )}
+          </DialogPrimitive.Content>
+        </DialogPortal>
+      </Dialog>
     </div>
   );
 }
