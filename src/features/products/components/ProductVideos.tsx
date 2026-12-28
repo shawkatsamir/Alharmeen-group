@@ -16,7 +16,7 @@ export function ProductVideos({ videos }: { videos: VideoUrls | null }) {
 
   // Define our tabs configuration
   const tabs = [
-    { key: "unboxing", label: "Unboxing", icon: PackageOpen },
+    { key: "unboxing", label: "فتح العلبة", icon: PackageOpen },
     { key: "features", label: "المميزات", icon: Sparkles },
     { key: "troubleshooting", label: "حلول الأعطال", icon: Wrench },
   ].filter((tab) => videos?.[tab.key as keyof VideoUrls]); // Only show tabs that have URLs

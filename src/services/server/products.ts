@@ -311,12 +311,15 @@ export async function getBrandBySlug(slug: string): Promise<Brand | null> {
 /**
  * Products from the same category, excluding the current one.
  *
- * Falls back to same-brand products when the category is too thin to fill a
- * rail — several categories hold only 1-3 products, and an empty "منتجات
- * مشابهة" rail is worse than none.
+ * Tops up from the sibling subcategories under the same parent, same brand
+ * first, when the category is too thin to fill a rail: several categories
+ * hold only 1-3 products, and an empty "منتجات مشابهة" rail is worse than
+ * none. It used to top up from the brand alone, which put Midea microwaves
+ * under a Midea dishwasher; a same-parent appliance is at least the same kind
+ * of purchase.
  */
 export async function getRelatedProducts(
-  product: Pick<Product, "id" | "category_id" | "brand_id" | "group_id">,
+  product: Pick<Product, "id" | "category_id" | "brand_id" | "group_id" | "category">,
   limit = 10,
 ): Promise<Product[]> {
   const supabase = await createStaticClient();
@@ -349,27 +352,46 @@ export async function getRelatedProducts(
   const notASibling = (candidate: Product) =>
     !product.group_id || candidate.group_id !== product.group_id;
 
-  const related = toPublicProducts(data as unknown as Product[] | null).filter(notASibling).slice(0, limit);
-  if (related.length >= 4 || !product.brand_id) return related;
+  const related = toPublicProducts(data as unknown as Product[] | null)
+    .filter(notASibling)
+    .slice(0, limit);
+  const parentId = product.category?.parent_id;
+  if (related.length >= 4 || !parentId) return related;
 
-  // Top up from the same brand, skipping anything already included.
-  const excluded = [product.id, ...related.map((p) => p.id)];
-  const { data: brandData, error: brandError } = await supabase
-    .from("products")
-    .select(PRODUCT_SELECT)
-    .eq("brand_id", product.brand_id)
-    .eq("is_active", true)
-    .not("id", "in", `(${excluded.join(",")})`)
-    .order("sales_count", { ascending: false })
-    .limit((limit - related.length) * 2);
+  const { data: siblingCategories, error: categoryError } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("parent_id", parentId)
+    .neq("id", product.category_id);
 
-  if (brandError) {
-    console.error(`Error topping up related products for ${product.id}:`, brandError);
+  if (categoryError) {
+    console.error(`Error topping up related products for ${product.id}:`, categoryError);
     return related;
   }
 
-  const topUp = toPublicProducts(brandData as unknown as Product[] | null)
+  const categoryIds = (siblingCategories ?? []).map((c) => c.id);
+  if (categoryIds.length === 0) return related;
+
+  const excluded = [product.id, ...related.map((p) => p.id)];
+  const { data: topUpData, error: topUpError } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .in("category_id", categoryIds)
+    .eq("is_active", true)
+    .not("id", "in", `(${excluded.join(",")})`)
+    .order("sales_count", { ascending: false })
+    .limit((limit - related.length) * 3);
+
+  if (topUpError) {
+    console.error(`Error topping up related products for ${product.id}:`, topUpError);
+    return related;
+  }
+
+  // Same brand first; the sort is stable, so sales order holds within each.
+  const sameBrand = (p: Product) => (p.brand_id === product.brand_id ? 0 : 1);
+  const topUp = toPublicProducts(topUpData as unknown as Product[] | null)
     .filter(notASibling)
+    .sort((a, b) => sameBrand(a) - sameBrand(b))
     .slice(0, limit - related.length);
 
   return [...related, ...topUp];

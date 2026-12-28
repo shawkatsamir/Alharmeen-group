@@ -12,6 +12,8 @@ import { toPlainTextExcerpt } from "@/features/products/lib/rich-content";
 import { contentBlocksToPlainText } from "@/features/products/lib/content-blocks";
 import { buildProductJsonLd } from "@/features/products/lib/product-json-ld";
 import { getAxisRegistry } from "@/services/server/variant-axes";
+import { getPaymentSettings } from "@/services/server/payment-settings";
+import { buildProductWhatsappLink } from "@/features/products/lib/product-whatsapp";
 import type { Product } from "@/features/products/types";
 
 export const revalidate = 3600;
@@ -39,7 +41,8 @@ function resolveDescription(product: Product, limit: number): string {
     product.meta_description_ar?.trim() ||
     toPlainTextExcerpt(contentBlocksToPlainText(product.content_blocks), limit) ||
     toPlainTextExcerpt(product.description_ar, limit) ||
-    `تسوق ${product.name_ar.trim()} من الحرمين جروب بأفضل الأسعار في مصر`
+    // No price-leadership claim: PRODUCT.md lists "أفضل الأسعار" as unconfirmed.
+    `تسوق ${product.name_ar.trim()} من الحرمين جروب في ديرب نجم، الشرقية`
   );
 }
 
@@ -96,14 +99,22 @@ export default async function ProductPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  // Siblings, related products and the axis registry are independent reads;
-  // all three are React-cached, so this adds round trips rather than
-  // multiplying them.
-  const [siblings, related, axisRegistry] = await Promise.all([
+  // Siblings, related products, the axis registry and the shop's WhatsApp
+  // number are independent reads, so they run in parallel.
+  const [siblings, related, axisRegistry, shopSettings] = await Promise.all([
     getVariantSiblings(product.group_id),
     getRelatedProducts(product, 10),
     getAxisRegistry(),
+    getPaymentSettings(),
   ]);
+
+  const whatsappHref = buildProductWhatsappLink({
+    number: shopSettings.whatsappNumber,
+    name: product.name_ar,
+    sku: product.sku,
+    url: `${SITE_URL}/product/${slug}`,
+    inStock: product.is_available && product.stock_quantity > 0,
+  });
 
   const jsonLd = buildProductJsonLd({
     product,
@@ -126,6 +137,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         product={product}
         siblings={siblings}
         axisRegistry={axisRegistry}
+        whatsappHref={whatsappHref}
         relatedSlot={
           related.length > 0 ? (
             // On the page like every other rail, not boxed: a panel around

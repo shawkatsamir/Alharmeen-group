@@ -1,7 +1,7 @@
 "use server";
 
 import { requireAdmin } from "@/features/admin/lib/require-admin";
-import { HIGHLIGHT_PRIORITY } from "@/features/products/lib/specifications";
+import { isHighlightKey } from "@/features/products/lib/specifications";
 
 /**
  * Spec key/value suggestions, derived from what a category already uses.
@@ -77,13 +77,11 @@ export async function getSpecKeySuggestions(
     }
   }
 
-  const highlights = new Set<string>(HIGHLIGHT_PRIORITY);
-
   return [...keyUses.entries()]
     .map(([key, uses]) => ({
       key,
       uses,
-      isHighlight: highlights.has(key),
+      isHighlight: isHighlightKey(key),
       values: [...(keyValues.get(key)?.entries() ?? [])]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
         .slice(0, MAX_VALUES_PER_KEY)
